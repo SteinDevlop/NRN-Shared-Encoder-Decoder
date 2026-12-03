@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SUMI local datasets, generated outputs, checkpoints and downloaded model weights
+/data/
+/datasets/
+/artifacts/
+/outputs/
+/checkpoints/
+/models/
+*.onnx
+*.pth
+*.pt
+*.safetensors
