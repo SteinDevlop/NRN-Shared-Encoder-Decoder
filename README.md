@@ -1,60 +1,71 @@
 # NRN Shared Encoder-Decoder
 
-Independent residual refinement network for manga colorization. The intended pipeline is:
+Independent residual refinement network for manga colorization. Pipeline:
 
-`grayscale manga + frozen Manga Light Colorizer V6 prediction + Sobel edges → NRN → refined RGB`
+`original grayscale + frozen V6 prediction + Sobel edge map → shared NRN → refined RGB`
 
-The base colorizer is deliberately external: this repository does not modify or fine-tune V6.
+V6 remains an external, immutable base model. This project does not fine-tune or modify its weights.
 
-## Current status
+## Repository contents
 
-This repository is at the foundation stage. It contains:
-- A lightweight shared encoder-decoder with residual skip connections.
-- A residual RGB head initialized to produce zero corrections.
-- A confidence gate and strength-controlled residual composer.
-- Unit tests for shapes, identity behavior, and gradient flow.
-- The full implementation roadmap in [PLAN_TRABAJO.md](PLAN_TRABAJO.md).
+- Lightweight shared encoder-decoder with residual RGB head and confidence gate.
+- Strength-controlled residual composer.
+- Local triplet dataset loader using `NRN_DATA_ROOT`.
+- V6 ONNX artifact downloader and ONNX tensor-metadata inspector.
+- Unit tests and the roadmap in [PLAN_TRABAJO.md](PLAN_TRABAJO.md).
 
-Dataset generation, V6 ONNX integration, training, evaluation, and export are not implemented yet. The exact V6 preprocessing contract must be audited before connecting the base model.
+## Dataset and model weights stay outside Git
 
-## Input contract
+The manga dataset, V6 predictions, color references, checkpoints and ONNX weights are local/external artifacts. They must not be committed to GitHub. See [DATASET.md](DATASET.md).
 
-The model accepts a float tensor shaped `[N, 5, H, W]`:
-- channel 0: grayscale manga, normalized to [0, 1]
-- channels 1–3: V6 RGB prediction, normalized to [0, 1]
-- channel 4: normalized Sobel edge map, [0, 1]
+## V6 base model
 
-Spatial dimensions must be divisible by 8 for the current three-level encoder. Output is an RGB residual and a one-channel confidence gate.
+The upstream model card documents FastViT-SA36 + DualSemanticSAM Guide + UNet V6 Decoder, 512×512 training resolution, 768×768 default inference, and a high-level grayscale → resize → zero SAM guide → generator → resize-back pipeline. It lists both `v6_generator.onnx` and `v6_sam_encoder.onnx`.
 
-## Quickstart
+See [BASE_MODEL_CONTRACT.md](BASE_MODEL_CONTRACT.md). The exact tensor names, shapes, dtypes, channel order and normalization must be verified from the official inference script and ONNX metadata before implementing a replacement adapter.
+
+Download the artifacts locally:
+
+```bash
+python -m pip install -e ".[base]"
+python scripts/download_base_models.py
+python scripts/inspect_onnx.py models/manga-light-colorizer/v6_generator.onnx models/manga-light-colorizer/v6_sam_encoder.onnx
+```
+
+The generator download defaults to the release URL supplied by the project owner. The SAM encoder URL follows the artifact path documented in the model card. Both URLs can be overridden with environment variables; optional SHA-256 pins are supported.
+
+## Install and test
 
 Python 3.10+ and PyTorch 2.x:
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,base]"
 pytest
 ```
 
+## Local dataset
+
+Set `NRN_DATA_ROOT` to the dataset root and provide a CSV manifest with columns:
+`sample_id,original,prediction_v6,target,source_id,split`.
+
 ```python
-import torch
-from sumi_nrn import NRNConfig, SharedEncoderDecoderNRN, compose_refinement
+from sumi_nrn.data import TripletDataset
 
-model = SharedEncoderDecoderNRN(NRNConfig())
-inputs = torch.rand(1, 5, 256, 256)
-base_rgb = inputs[:, 1:4]
-
-residual, gate = model(inputs)
-refined = compose_refinement(base_rgb, residual, gate, strength=0.5)
+dataset = TripletDataset("manifests/dataset_manifest.csv", split="train")
+sample = dataset[0]
 ```
 
-The model starts as an identity refinement because the residual head is zero-initialized. At `strength=0`, the composer returns the base prediction exactly.
+All image paths in the manifest are relative to `NRN_DATA_ROOT` unless absolute. Triplets must be spatially aligned; the loader fails rather than silently resizing a mismatched target.
 
-## Design constraints
+## NRN inference contract
 
-- V6 remains frozen and external.
-- No hard edge mask is applied; edge information is supplied as a feature.
-- The first version uses one shared residual head. Specialized heads are deferred until experiments justify them.
-- CPU inference is a deployment requirement; performance must be measured before release.
-- The NRN must remain optional, with a reliable fallback to the V6 output.
+The current model accepts a float tensor shaped `[N, 5, H, W]`:
+- channel 0: grayscale original in [0, 1]
+- channels 1–3: V6 RGB output in [0, 1]
+- channel 4: normalized Sobel edge map in [0, 1]
 
-See [PLAN_TRABAJO.md](PLAN_TRABAJO.md) for phases, tasks, acceptance criteria, milestones, and risks.
+Spatial dimensions must be divisible by 8. The model returns an RGB residual and a one-channel confidence gate. At `strength=0`, the composer returns the base V6 prediction unchanged.
+
+## License and attribution
+
+The upstream model card declares the V6 weights under CC BY-NC-SA 4.0 and the upstream inference code under GPL-3.0. Review those terms before redistribution, derivative model releases or commercial use. This repository must preserve attribution and document the provenance/licensing of training references.
