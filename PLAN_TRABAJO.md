@@ -77,7 +77,20 @@ La primera versión debe usar un único residual RGB o Lab, elegido tras evaluar
 - Resolución de entrenamiento inicial propuesta: crops de 256–512 px; decidir tras medir VRAM y memoria.
 - La arquitectura final se ajusta con benchmarks, no por intuición.
 
-## 4. Dataset
+## 4. Dataset y almacenamiento externo
+
+**El dataset no se sube a GitHub.** Las imágenes originales, predicciones de V6, referencias coloreadas, crops y checkpoints se guardan localmente o en almacenamiento externo (por ejemplo Google Drive para Colab). Git solo contiene código, configuraciones, documentación y manifiestos CSV/JSON sin imágenes.
+
+La raíz se configura mediante `NRN_DATA_ROOT`; no se codifica una ruta personal. Estructura local sugerida:
+
+```text
+data/                         # ignorado por Git
+├── raw/
+├── predictions_v6/
+├── triplets/
+└── manifests/dataset_manifest.csv
+```
+
 
 Cada muestra válida debe contener una tripleta espacialmente alineada:
 
@@ -104,7 +117,7 @@ Split inicial solo como hipótesis: 80/10/10. El tamaño real del dataset y la c
 
 ### F0 — Auditoría del modelo base y contrato (P0, bloqueante)
 
-**Objetivo:** entender exactamente cómo ejecutar V6 y reproducir sus resultados.
+**Objetivo:** reproducir el pipeline oficial V6. La ficha pública documenta FastViT-SA36 + DualSemanticSAM Guide + UNet V6 Decoder; escala a una resolución cuadrada configurable (768 por defecto, 512 recomendado por coincidir con entrenamiento), usa la guía SAM con entrada de ceros, ejecuta el generador ONNX y redimensiona el resultado a la geometría original. También documenta un encoder SAM ONNX separado. Esto es el flujo de alto nivel, no sustituye verificar nombres/shapes/dtypes/normalización en el script y en los artefactos reales.
 
 - [ ] NRN-001 Localizar el código y artefactos de Manga Light Colorizer V6.
 - [ ] NRN-002 Inspeccionar el grafo ONNX: nombres, shapes, tipos y opset.
@@ -284,7 +297,7 @@ Reglas:
 
 ## 10. Estado real de inicio (2026-12-02)
 
-El repositorio estaba vacío al iniciar esta tarea (sin código fuente ni artefactos versionados). Se ha incorporado este plan como primer entregable. Por tanto, F0 queda **abierta y bloqueada** hasta disponer del artefacto ONNX de Manga Light Colorizer V6 (o una ruta verificable a él), su preprocesamiento y ejemplos de entrada/salida.
+El modelo base ya tiene un artefacto de descarga identificado: `v6_generator.onnx` en el release indicado por el usuario. La ficha del modelo también referencia `models/v6_sam_encoder.onnx`. Los pesos se descargan localmente; no se versionan. F0 sigue abierta hasta verificar el script oficial completo y contrastar los metadatos de ambos ONNX con una ejecución real.
 
 ### Siguiente acción bloqueante
 
