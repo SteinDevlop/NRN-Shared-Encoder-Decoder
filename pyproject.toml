@@ -12,6 +12,7 @@ dependencies = ["torch>=2.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.5"]
+base = ["onnxruntime>=1.18", "Pillow>=10.0", "numpy>=1.26"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
